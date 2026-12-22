@@ -14,6 +14,7 @@
 #   PROJECT=my-gcp-project SKIP_BUILD=1 IMAGE=... ./deploy/cloudrun-deploy.sh
 #
 # Optional environment:
+#   PURNIMA_API_KEY     -> turns on API-key protection for /api/**
 #   PURNIMA_EPHE_PATH   -> path inside the image holding .se1 files (needs a custom image)
 #
 set -euo pipefail
@@ -36,6 +37,9 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
 fi
 
 ENV_VARS=("PURNIMA_LOG_FILE=/tmp/purnima.log")
+if [ -n "${PURNIMA_API_KEY:-}" ]; then
+    ENV_VARS+=("PURNIMA_API_KEY=${PURNIMA_API_KEY}")
+fi
 if [ -n "${PURNIMA_EPHE_PATH:-}" ]; then
     ENV_VARS+=("PURNIMA_EPHE_PATH=${PURNIMA_EPHE_PATH}")
 fi
@@ -65,3 +69,6 @@ echo "==> Deployed: ${URL}"
 echo "    health : ${URL}/actuator/health"
 echo "    info   : ${URL}/actuator/info"
 echo "    sample : ${URL}/api/panchang?date=2026-01-01&latitude=17.385&longitude=78.4867&placeName=Hyderabad&timezone=Asia/Kolkata"
+if [ -n "${PURNIMA_API_KEY:-}" ]; then
+    echo "    note   : API key protection is ON; send the X-API-Key header."
+fi

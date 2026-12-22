@@ -285,13 +285,17 @@ All settings have working defaults; every one of them is overridable by environm
 | Variable | Property | Default | Purpose |
 |---|---|---|---|
 | `PORT` | `server.port` | `8080` | HTTP port (set by most PaaS platforms) |
+| `PURNIMA_API_KEY` | `app.security.api-key` | *(empty = open API)* | When set, `/api/**` requires the key |
+| `PURNIMA_API_KEY_HEADER` | `app.security.header-name` | `X-API-Key` | Header carrying the key (`Authorization: Bearer` also accepted) |
+| `PURNIMA_RATE_LIMIT_ENABLED` | `app.rate-limit.enabled` | `true` | Per-client token bucket on `/api/**` |
+| `PURNIMA_RATE_LIMIT_RPM` | `app.rate-limit.requests-per-minute` | `120` | Sustained requests/minute per client |
+| `PURNIMA_RATE_LIMIT_BURST` | `app.rate-limit.burst` | `30` | Allowed burst per client |
 | `PURNIMA_EPHE_PATH` | — (`-Dpurnima.ephe.path`) | *(empty = Moshier)* | Directory with Swiss Ephemeris `.se1` files |
 | `PURNIMA_LOG_FILE` | `logging.file.name` | `logs/purnima.log` | Log file path |
 | `JAVA_OPTS` | — | see Dockerfile | JVM flags |
 
-The API itself is open: this branch deliberately ships **no API-key or rate-limit filter**, so an
-existing client keeps working unchanged. Point the service at a private network or put it behind a
-gateway/Cloudflare Access if you need to restrict access.
+Rate limiting is in-process, so it applies per instance; front the service with a gateway limit if
+you scale beyond one instance.
 
 ### Ephemeris data
 
