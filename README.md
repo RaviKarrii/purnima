@@ -232,6 +232,64 @@ The project uses Spring's `MessageSource` for internationalization.
 - **Skip Tests**: If you want to build quickly without running tests, use `mvn clean package -DskipTests`.
 - **Docker**: Ensure Docker is running before building the image.
 
+## Deployment & Configuration
+
+The service is a stateless Spring Boot container: no database, no volumes, ~150 MB RSS and
+0.1–0.4 s per API call. That means it runs comfortably on 512 MB of RAM and is cheap to host.
+
+### Docker
+
+```bash
+docker build -t purnima .
+docker run -p 8080:8080 purnima
+# multi-arch (the JAR is pure Java, so arm64 works too)
+docker buildx build --platform linux/amd64,linux/arm64 -t purnima .
+```
+
+The image runs as the unprivileged `app` user, reads `PORT` and `PURNIMA_LOG_FILE`, and honours
+`JAVA_OPTS` (default: `-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError -XX:+UseSerialGC`).
+Health: `GET /actuator/health` (liveness/readiness probes at `/actuator/health/liveness` and
+`/actuator/health/readiness`).
+
+### Cloud Run (recommended for a handful of users)
+
+```bash
+PROJECT=my-gcp-project ./deploy/cloudrun-deploy.sh
+```
+
+Defaults: `asia-south1` (Mumbai, Tier 1 pricing), `--min-instances 0` (scale to zero, nothing
+charged while idle), `--max-instances 3` (a hard ceiling so a flood cannot run up the bill),
+`512Mi` / `1 vCPU`. For 5–10 users this normally lands inside Cloud Run's monthly free tier.
+
+Trade-off: with `min-instances 0` the first request after an idle period pays a JVM cold start
+(roughly 5–8 s). Set `MIN_INSTANCES=1` to remove that, at the cost of the always-warm idle rate.
+
+### Configuration
+
+All settings have working defaults; every one of them is overridable by environment variable.
+
+| Variable | Property | Default | Purpose |
+|---|---|---|---|
+| `PORT` | `server.port` | `8080` | HTTP port (set by most PaaS platforms) |
+| `PURNIMA_API_KEY` | `app.security.api-key` | *(empty = open API)* | When set, `/api/**` requires the key |
+| `PURNIMA_API_KEY_HEADER` | `app.security.header-name` | `X-API-Key` | Header carrying the key (`Authorization: Bearer` also accepted) |
+| `PURNIMA_RATE_LIMIT_ENABLED` | `app.rate-limit.enabled` | `true` | Per-client token bucket on `/api/**` |
+| `PURNIMA_RATE_LIMIT_RPM` | `app.rate-limit.requests-per-minute` | `120` | Sustained requests/minute per client |
+| `PURNIMA_RATE_LIMIT_BURST` | `app.rate-limit.burst` | `30` | Allowed burst per client |
+| `PURNIMA_EPHE_PATH` | — (`-Dpurnima.ephe.path`) | *(empty = Moshier)* | Directory with Swiss Ephemeris `.se1` files |
+| `PURNIMA_LOG_FILE` | `logging.file.name` | `logs/purnima.log` | Log file path |
+| `JAVA_OPTS` | — | see Dockerfile | JVM flags |
+
+Rate limiting is in-process, so it applies per instance; front the service with a gateway limit if
+you scale beyond one instance.
+
+### Ephemeris data
+
+The bundled Swiss Ephemeris is the pure-Java port, so the service starts with **no data files** and
+uses the built-in Moshier ephemeris (slightly lower precision, no file dependency). Point
+`PURNIMA_EPHE_PATH` at a directory containing the `.se1` files to use the full ephemeris; the active
+mode is reported at `/actuator/info` and logged at startup.
+
 ## License
 
 This project is open source and available under the [MIT License](LICENSE).

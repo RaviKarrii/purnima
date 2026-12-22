@@ -1,0 +1,15 @@
+# Keep the build context small and reproducible.
+target/
+logs/
+.git/
+.gitignore
+.idea/
+.vscode/
+*.iml
+*.log
+Dockerfile
+.dockerignore
+README.md
+TESTING.md
+docs/
+deploy/
