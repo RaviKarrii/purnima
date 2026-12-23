@@ -24,8 +24,12 @@ ENV JAVA_OPTS="-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError -XX:+UseSeria
     PURNIMA_LOG_FILE=/tmp/purnima.log \
     PORT=8080
 
-# Run as an unprivileged user.
-RUN groupadd --system app \
+# Run as an unprivileged user. curl is installed explicitly because the HEALTHCHECK below needs
+# it and the current eclipse-temurin JRE base does not ship curl or wget (the JDK 21 base did).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system app \
     && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app
 
 WORKDIR /app
