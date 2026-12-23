@@ -4,7 +4,7 @@
 # Pinned to the build platform so `docker buildx build --platform linux/amd64,linux/arm64`
 # compiles the JAR once: the artifact is architecture independent (Swiss Ephemeris here is the
 # pure-Java thmac port, with no JNI natives), so only the runtime base image needs the target arch.
-FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-21 AS build
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-25 AS build
 
 WORKDIR /app
 
@@ -16,7 +16,7 @@ COPY src ./src
 RUN mvn -B -ntp clean package -DskipTests=true
 
 # Runtime stage.
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 
 # Small, memory-friendly defaults for a 256-512 MB container. Override JAVA_OPTS at deploy time
 # (e.g. -XX:MaxRAMPercentage=75 or a different GC) without rebuilding the image.

@@ -1,5 +1,7 @@
 package com.example.purnima.model;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+
 /**
  * Represents the 12 zodiac signs (rashis) in Vedic astrology.
  */
@@ -92,6 +94,17 @@ public enum Rashi {
     @Override
     public String toString() {
         return englishName;
+    }
+
+    /**
+     * The JSON contract for this enum is the constant name (e.g. {@code "VRISHABH"}); the
+     * localised name travels in a separate {@code rashiName} field. Pinned explicitly because
+     * Jackson 3 serialises enums through {@code toString()} by default, which would silently
+     * switch every client to {@code "Taurus"}.
+     */
+    @JsonValue
+    public String getJsonValue() {
+        return name();
     }
 
     /**
