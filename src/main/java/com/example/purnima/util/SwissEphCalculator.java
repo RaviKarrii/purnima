@@ -1,5 +1,6 @@
 package com.example.purnima.util;
 
+import java.io.File;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.HashMap;
@@ -8,6 +9,8 @@ import de.thmac.swisseph.SweDate;
 import de.thmac.swisseph.SwissEph;
 import de.thmac.swisseph.SweConst;
 import de.thmac.swisseph.DblObj;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Utility class for astronomical calculations.
@@ -15,7 +18,22 @@ import de.thmac.swisseph.DblObj;
  * Uses Swiss Ephemeris library for high precision.
  */
 public class SwissEphCalculator {
-    
+
+    /** System property used to point at a Swiss Ephemeris data directory. */
+    public static final String EPHE_PATH_PROPERTY = "purnima.ephe.path";
+
+    /** Environment variable used to point at a Swiss Ephemeris data directory. */
+    public static final String EPHE_PATH_ENV = "PURNIMA_EPHE_PATH";
+
+    private static final Logger log = LoggerFactory.getLogger(SwissEphCalculator.class);
+
+    /**
+     * Resolved ephemeris directory, or an empty string when ephemeris data files are not
+     * configured. Empty means the library uses its built-in Moshier ephemeris, which needs no
+     * external files and degrades accuracy only slightly.
+     */
+    private static final String EPHE_PATH = resolveEphePath();
+
     // Planet name mapping
     private static final Map<String, Integer> PLANET_IDS = new HashMap<>();
     static {
@@ -32,10 +50,49 @@ public class SwissEphCalculator {
     
     private static final ThreadLocal<SwissEph> sw = ThreadLocal.withInitial(() -> {
         SwissEph swObj = new SwissEph();
-        swObj.swe_set_ephe_path("/Users/ravikarri/Documents/GitHub/purnima/ephe");
+        // Always call swe_set_ephe_path, even with an empty string: it initialises internal
+        // ephemeris state that the sidereal (Lahiri) ayanamsa depends on. Skipping it when no
+        // data directory is configured changes the ayanamsa by ~0.88 degrees, which moves
+        // nakshatra/yoga boundaries by about an hour. Covered by SwissEphCalculatorTest.
+        swObj.swe_set_ephe_path(EPHE_PATH);
         swObj.swe_set_sid_mode(SweConst.SE_SIDM_LAHIRI, 0, 0);
         return swObj;
     });
+
+    /**
+     * Resolves the ephemeris directory from the system property or environment variable.
+     * Missing, blank or non-existent values are treated as "not configured" so the app starts
+     * cleanly on hosts that have no ephemeris data files (containers, CI, cloud).
+     */
+    private static String resolveEphePath() {
+        String configured = System.getProperty(EPHE_PATH_PROPERTY);
+        if (configured == null || configured.isBlank()) {
+            configured = System.getenv(EPHE_PATH_ENV);
+        }
+        if (configured == null || configured.isBlank()) {
+            log.info("No ephemeris directory configured (set -D{} or {}); using the built-in Moshier ephemeris.",
+                    EPHE_PATH_PROPERTY, EPHE_PATH_ENV);
+            return "";
+        }
+        File dir = new File(configured.trim());
+        if (!dir.isDirectory()) {
+            log.warn("Configured ephemeris directory '{}' does not exist or is not a directory; "
+                    + "falling back to the built-in Moshier ephemeris.", configured);
+            return "";
+        }
+        log.info("Using Swiss Ephemeris data files from '{}'.", dir.getAbsolutePath());
+        return dir.getAbsolutePath();
+    }
+
+    /** @return true when a Swiss Ephemeris data directory is configured and readable. */
+    public static boolean isEphemerisConfigured() {
+        return !EPHE_PATH.isEmpty();
+    }
+
+    /** @return the resolved ephemeris directory, or an empty string when Moshier is in use. */
+    public static String getEphemerisPath() {
+        return EPHE_PATH;
+    }
     
     /**
      * Calculate planetary position for a given date, time, and location.
