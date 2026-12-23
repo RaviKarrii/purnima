@@ -1,47 +1,52 @@
 package com.example.purnima;
 
-import org.junit.Test;
-import static org.junit.Assert.*;
+import org.junit.jupiter.api.Test;
+
 import java.time.LocalDateTime;
+
 import com.example.purnima.model.BirthData;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Unit tests for the PurnimaAstrology class.
  */
-public class AppTest {
-    
+class AppTest {
+
     /**
      * Test the PurnimaAstrology constructor and basic functionality.
      */
     @Test
-    public void testPurnimaAstrologyCreation() {
+    void testPurnimaAstrologyCreation() {
         PurnimaAstrology astrology = new PurnimaAstrology();
-        assertNotNull("PurnimaAstrology should not be null", astrology);
+        assertNotNull(astrology, "PurnimaAstrology should not be null");
     }
-    
+
     /**
      * Test the createBirthData method.
      */
     @Test
-    public void testCreateBirthData() {
+    void testCreateBirthData() {
         LocalDateTime birthTime = LocalDateTime.of(1990, 5, 15, 14, 30);
         BirthData birthData = PurnimaAstrology.createBirthData(birthTime, 19.0760, 72.8777, "Mumbai");
-        
-        assertNotNull("BirthData should not be null", birthData);
-        assertEquals("Birth date should match", birthTime, birthData.getBirthDateTime());
-        assertEquals("Latitude should match", 19.0760, birthData.getLatitude(), 0.001);
-        assertEquals("Longitude should match", 72.8777, birthData.getLongitude(), 0.001);
-        assertEquals("Place name should match", "Mumbai", birthData.getPlaceName());
+
+        assertNotNull(birthData, "BirthData should not be null");
+        assertEquals(birthTime, birthData.getBirthDateTime(), "Birth date should match");
+        assertEquals(19.0760, birthData.getLatitude(), 0.001, "Latitude should match");
+        assertEquals(72.8777, birthData.getLongitude(), 0.001, "Longitude should match");
+        assertEquals("Mumbai", birthData.getPlaceName(), "Place name should match");
     }
-    
+
     /**
      * Test the getVersion method.
      */
     @Test
-    public void testGetVersion() {
+    void testGetVersion() {
         String version = PurnimaAstrology.getVersion();
-        assertNotNull("Version should not be null", version);
-        assertTrue("Version should contain 'Purnima'", version.contains("Purnima"));
-        assertTrue("Version should contain 'Swiss Ephemeris'", version.contains("Swiss Ephemeris"));
+        assertNotNull(version, "Version should not be null");
+        assertTrue(version.contains("Purnima"), "Version should contain 'Purnima'");
+        assertTrue(version.contains("Swiss Ephemeris"), "Version should contain 'Swiss Ephemeris'");
     }
-} 
+}
