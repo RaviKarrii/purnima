@@ -25,7 +25,22 @@ import com.example.purnima.model.MuhurtaSlot;
  */
 public class DefaultMuhurtaCalculator implements MuhurtaCalculator {
 
-    private final SwissEph sw = new SwissEph();
+    /**
+     * Swiss Ephemeris handle for rise/set calculations.
+     *
+     * <p>It must be initialised exactly like {@link SwissEphCalculator} does: on a bare
+     * {@code new SwissEph()} the very first {@code swe_rise_trans} call of the process returns 0
+     * instead of a Julian day, which turned the first muhurta response after a restart into
+     * year -4712 dates. See {@code MuhurtaTest#firstCallAfterStartupReturnsRequestedDate}.
+     */
+    private final SwissEph sw = createSwissEph();
+
+    private static SwissEph createSwissEph() {
+        SwissEph instance = new SwissEph();
+        instance.swe_set_ephe_path(SwissEphCalculator.getEphemerisPath());
+        instance.swe_set_sid_mode(SweConst.SE_SIDM_LAHIRI, 0, 0);
+        return instance;
+    }
     private final MessageSource messageSource;
 
     // Choghadiya Rulers (Day): Sun, Ven, Mer, Mon, Sat, Jup, Mar (Udveg, Chal, Labh, Amrit, Kaal, Shubh, Rog)
@@ -127,13 +142,27 @@ public class DefaultMuhurtaCalculator implements MuhurtaCalculator {
         double[] geopos = {longitude, latitude, 0};
         
         // Calculate Sunrise
-        sw.swe_rise_trans(julianDay, SweConst.SE_SUN, null, SweConst.SEFLG_SWIEPH, SweConst.SE_CALC_RISE, geopos, 0, 0, rise, serr);
-        
+        int riseRet = sw.swe_rise_trans(julianDay, SweConst.SE_SUN, null, SweConst.SEFLG_SWIEPH, SweConst.SE_CALC_RISE, geopos, 0, 0, rise, serr);
+
         // Calculate Sunset
-        sw.swe_rise_trans(julianDay, SweConst.SE_SUN, null, SweConst.SEFLG_SWIEPH, SweConst.SE_CALC_SET, geopos, 0, 0, set, serr);
-        
-        LocalDateTime sunriseTime = convertUtJdToLocal(rise.val, zoneId);
-        LocalDateTime sunsetTime = convertUtJdToLocal(set.val, zoneId);
+        int setRet = sw.swe_rise_trans(julianDay, SweConst.SE_SUN, null, SweConst.SEFLG_SWIEPH, SweConst.SE_CALC_SET, geopos, 0, 0, set, serr);
+
+        // The library reports the "no event" case with a zero Julian day rather than only through
+        // the return code; converting 0 yields year -4712 dates, so fall back to the shared
+        // calculator (initialised the same way) instead of returning nonsense.
+        LocalDateTime sunriseTime;
+        LocalDateTime sunsetTime;
+        if (riseRet < 0 || rise.val <= 0 || setRet < 0 || set.val <= 0) {
+            sunriseTime = SwissEphCalculator.calculateSunrise(startOfDay, latitude, longitude);
+            sunsetTime = SwissEphCalculator.calculateSunset(startOfDay, latitude, longitude);
+            if (sunriseTime == null || sunsetTime == null) {
+                throw new IllegalStateException("Could not calculate sunrise/sunset for " + date
+                        + " (" + serr.toString().trim() + ")");
+            }
+        } else {
+            sunriseTime = convertUtJdToLocal(rise.val, zoneId);
+            sunsetTime = convertUtJdToLocal(set.val, zoneId);
+        }
         
         return new LocalDateTime[]{sunriseTime, sunsetTime};
     }
