@@ -50,21 +50,8 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Date and Time handling -->
-        <dependency>
-            <groupId>org.threeten</groupId>
-            <artifactId>threeten-extra</artifactId>
-            <version>1.11.0</version>
-        </dependency>
-        
-        <!-- JSON: provided and version-managed by the Spring Boot BOM; do not pin by hand -->
-        
-        <!-- Mathematical calculations -->
-        <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-math3</artifactId>
-            <version>3.6.1</version>
-        </dependency>
+        <!-- JSON and logging come from the Spring Boot starters and are version-managed by the
+             BOM: do not declare jackson-databind or slf4j-api explicitly. -->
         
         <!-- Swiss Ephemeris (pure-Java port, pulled from JitPack).
              Pinned to a commit instead of master-SNAPSHOT: a floating snapshot makes builds

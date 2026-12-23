@@ -107,7 +107,10 @@ The library includes the following dependencies:
   reproducible and the astronomical output cannot change underneath you.
 - **Spring Boot 4.2.x** (Java 25, Jackson 3): For dependency injection, REST API, and i18n support.
   Library versions are managed by the Spring Boot BOM — do not pin them by hand.
-- **threeten-extra** and **commons-math3**: date/time and maths helpers.
+
+That is the complete list: Jackson, SLF4J and Tomcat come in through the starters, and the
+previously declared `threeten-extra` and `commons-math3` were removed because nothing imported
+them (2.4 MB of dead weight in every image).
 
 Run `mvn versions:display-dependency-updates versions:display-parent-updates` to check for newer
 versions; both are wired into the normal build.
