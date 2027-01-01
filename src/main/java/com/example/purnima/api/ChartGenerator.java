@@ -20,19 +20,22 @@ public interface ChartGenerator {
     ChartResult generateBirthChart(BirthData birthData);
     
     /**
-     * Generate a compatibility chart between two individuals.
-     * 
+     * A "compatibility chart" is not a Vedic artefact: kundali milan compares two charts and reports
+     * the eight kootas. Implementations throw {@link UnsupportedOperationException}; use
+     * {@code AsthakootCalculator.calculateAsthakoot(male, female)} instead.
+     *
      * @param maleBirthData Birth data of the male
      * @param femaleBirthData Birth data of the female
-     * @return ChartResult containing the compatibility chart
+     * @return never returns normally
      */
     ChartResult generateCompatibilityChart(BirthData maleBirthData, BirthData femaleBirthData);
     
     /**
-     * Generate a transit chart for a specific date and time.
-     * 
+     * Generate a transit chart: planets at the transit moment placed in the natal houses
+     * (houses counted from the natal lagna, whole-sign).
+     *
      * @param birthData Original birth data
-     * @param transitDateTime Date and time for transit calculation
+     * @param transitDateTime Transit local date-time at the birth place
      * @return ChartResult containing the transit chart
      */
     ChartResult generateTransitChart(BirthData birthData, LocalDateTime transitDateTime);
@@ -74,8 +77,9 @@ public interface ChartGenerator {
     DetailedChartResult generateDetailedChart(BirthData birthData);
     
     /**
-     * Generate a divisional chart (Varga) for specific purposes.
-     * 
+     * Generate a divisional chart (Varga): each planet's sign is projected arithmetically from its
+     * rashi and degree within that sign (no new ephemeris call), houses whole-sign from the varga lagna.
+     *
      * @param birthData Birth data
      * @param vargaType Type of divisional chart
      * @return ChartResult containing the divisional chart

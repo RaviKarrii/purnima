@@ -5,14 +5,18 @@ import com.example.purnima.model.BirthData;
 import com.example.purnima.model.ChartResult;
 import com.example.purnima.model.Planet;
 import com.example.purnima.model.Rashi;
+import com.example.purnima.util.Nakshatra;
 import com.example.purnima.util.SwissEphCalculator;
 import com.example.purnima.util.SwissEphCalculator.PlanetaryPosition;
+import com.example.purnima.util.VargaCalculator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -33,65 +37,75 @@ public class AccurateChartGenerator implements ChartGenerator {
     
     @Override
     public ChartResult generateBirthChart(BirthData birthData) {
-        // Generate accurate planetary positions using Swiss Ephemeris
-        ChartResult.PlanetaryPosition[] planetaryPositions = generateAccuratePlanetaryPositions(birthData);
-        
-        // Generate accurate houses using Swiss Ephemeris
-        ChartResult.House[] houses = generateAccurateHouses(birthData, planetaryPositions);
-        
+        // Birth data is local clock time; astronomy needs the UTC instant, adjusted for the
+        // birth-place timezone. Whole-sign houses are laid out from the sidereal lagna.
+        LocalDateTime utc = toUtc(birthData);
+        double lagna = SwissEphCalculator.calculateAscendant(utc, birthData.getLatitude(), birthData.getLongitude());
+        boolean[] fallbackUsed = {false};
+        ChartResult.PlanetaryPosition[] planetaryPositions =
+                buildPlanetaryPositions(birthData, utc, lagna, fallbackUsed);
+        ChartResult.House[] houses;
+        if (fallbackUsed[0]) {
+            // Ephemeris unavailable even in fallback: derive houses from the fallback lagna so the
+            // chart stays internally consistent instead of mixing a real lagna with guessed signs.
+            System.err.println("Warning: Using fallback house calculation");
+            houses = generateFallbackHouses(birthData, planetaryPositions);
+        } else {
+            houses = buildWholeSignHouses(lagna, planetaryPositions);
+        }
         return new ChartResult(birthData, planetaryPositions, houses);
     }
-    
+
     @Override
     public ChartResult generateCompatibilityChart(BirthData maleBirthData, BirthData femaleBirthData) {
-        // For compatibility chart, we'll generate a combined chart
-        // This is a simplified implementation
-        BirthData combinedData = new BirthData(
-            maleBirthData.getBirthDateTime(),
-            (maleBirthData.getLatitude() + femaleBirthData.getLatitude()) / 2,
-            (maleBirthData.getLongitude() + femaleBirthData.getLongitude()) / 2,
-            maleBirthData.getPlaceName() + " & " + femaleBirthData.getPlaceName()
-        );
-        
-        return generateBirthChart(combinedData);
+        // There is no single-house chart for two people: kundali milan compares two charts
+        // (traditionally the bride's chart against the groom's Moon) and reports the eight kootas.
+        // Returning one person's birth chart under a "compatibility" label would be a fake result.
+        throw new UnsupportedOperationException(
+                "Compatibility is not a single chart: use AsthakootCalculator.calculateAsthakoot(male, female) " +
+                "for the eight-fold koota match, or generate both birth charts separately.");
     }
-    
+
     @Override
     public ChartResult generateTransitChart(BirthData birthData, LocalDateTime transitDateTime) {
-        // For transit chart, we'll use the transit time but keep the birth location
+        // Transit chart: planets at the transit moment, placed in the NATAL houses
+        // (houses counted from the natal lagna, whole-sign). transitDateTime is local clock time
+        // at the birth place, matching the convention of BirthData.
+        LocalDateTime natalUtc = toUtc(birthData);
+        double natalLagna = SwissEphCalculator.calculateAscendant(natalUtc, birthData.getLatitude(), birthData.getLongitude());
+        ZoneId zone = zoneOf(birthData);
+        LocalDateTime transitUtc = transitDateTime.atZone(zone).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+
         BirthData transitData = new BirthData(
             transitDateTime,
             birthData.getLatitude(),
             birthData.getLongitude(),
-            birthData.getPlaceName() + " (Transit)"
+            birthData.getPlaceName() + " (Transit)",
+            zone
         );
-        
-        return generateBirthChart(transitData);
+
+        Locale locale = LocaleContextHolder.getLocale();
+        int natalLagnaSign = signIndex(natalLagna);
+        List<ChartResult.PlanetaryPosition> positions = new ArrayList<>();
+        for (PlanetSample sample : samplePlanets(transitUtc, birthData.getLatitude(), birthData.getLongitude())) {
+            positions.add(buildPosition(sample, natalLagnaSign, locale));
+        }
+        ChartResult.PlanetaryPosition[] positionArray = positions.toArray(new ChartResult.PlanetaryPosition[0]);
+        ChartResult.House[] houses = buildWholeSignHouses(natalLagna, positionArray);
+        return new ChartResult(transitData, positionArray, houses);
     }
-    
+
     @Override
     public ChartResult generateHoroscopeChart(BirthData birthData, PeriodType periodType, LocalDateTime startDate) {
-        // For horoscope chart, we'll use the start date but keep the birth location
-        BirthData horoscopeData = new BirthData(
-            startDate,
-            birthData.getLatitude(),
-            birthData.getLongitude(),
-            birthData.getPlaceName() + " (" + periodType.getDisplayName() + " Horoscope)"
-        );
-        
-        return generateBirthChart(horoscopeData);
+        // A period horoscope is the transit chart at the start of the period.
+        return generateTransitChart(birthData, startDate);
     }
-    
+
     @Override
     public ChartResult generatePlanetaryPositionChart(double latitude, double longitude) {
-        // Generate current planetary positions
+        // Current sidereal planetary positions at the given place.
         BirthData currentData = new BirthData(
-            LocalDateTime.now(),
-            latitude,
-            longitude,
-            "Current Positions"
-        );
-        
+            LocalDateTime.now(ZoneOffset.UTC), latitude, longitude, "Current Positions", ZoneOffset.UTC);
         return generateBirthChart(currentData);
     }
     
@@ -154,27 +168,28 @@ public class AccurateChartGenerator implements ChartGenerator {
     
     @Override
     public ChartResult generateDivisionalChart(BirthData birthData, VargaType vargaType) {
-        // For divisional chart, we'll modify the birth data based on the varga
-        // This is a simplified implementation
-        LocalDateTime modifiedTime = birthData.getBirthDateTime().plusHours(vargaType.getDivision());
-        
-        BirthData vargaData = new BirthData(
-            modifiedTime,
-            birthData.getLatitude(),
-            birthData.getLongitude(),
-            birthData.getPlaceName() + " (" + vargaType.getName() + " Varga)"
-        );
-        
-        return generateBirthChart(vargaData);
+        // A divisional chart is pure arithmetic on the rashi longitudes: each planet is projected
+        // into its varga sign, and houses are counted from the varga lagna. No new ephemeris call.
+        LocalDateTime utc = toUtc(birthData);
+        double lagna = SwissEphCalculator.calculateAscendant(utc, birthData.getLatitude(), birthData.getLongitude());
+        Locale locale = LocaleContextHolder.getLocale();
+        int vargaLagnaSign = vargaSignIndex(lagna, vargaType);
+
+        List<ChartResult.PlanetaryPosition> positions = new ArrayList<>();
+        for (PlanetSample sample : samplePlanets(utc, birthData.getLatitude(), birthData.getLongitude())) {
+            positions.add(buildVargaPosition(sample, vargaLagnaSign, vargaType, locale));
+        }
+        ChartResult.PlanetaryPosition[] positionArray = positions.toArray(new ChartResult.PlanetaryPosition[0]);
+        ChartResult.House[] houses = buildWholeSignHouses(vargaLagnaSign * 30.0, positionArray);
+        return new ChartResult(birthData, positionArray, houses);
     }
-    
+
     @Override
     public DashaResult generateDashaChart(BirthData birthData, DashaType dashaType) {
-        // Simplified dasha calculation
         LocalDateTime startDate = birthData.getBirthDateTime();
-        LocalDateTime endDate = startDate.plusYears(120); // Assuming 120 years lifespan
-        
-        DashaPeriod[] periods = generateDashaPeriods(dashaType, startDate, endDate);
+        LocalDateTime endDate = startDate.plusYears(120); // The Vimshottari cycle is 120 years
+
+        DashaPeriod[] periods = generateDashaPeriods(dashaType, startDate, endDate, toUtc(birthData));
         
         String currentDasha = periods.length > 0 ? periods[0].getPlanet() : "Unknown";
         String currentAntardasha = periods.length > 0 ? periods[0].getPlanet() : "Unknown";
@@ -184,134 +199,144 @@ public class AccurateChartGenerator implements ChartGenerator {
     
     // ==================== PRIVATE HELPER METHODS ====================
     
-    private ChartResult.PlanetaryPosition[] generateAccuratePlanetaryPositions(BirthData birthData) {
-        List<ChartResult.PlanetaryPosition> positions = new ArrayList<>();
+    /** One raw sidereal planet sample: longitude plus retrograde flag. */
+    private record PlanetSample(Planet planet, double longitude, boolean retrograde) {
+    }
+
+    private ChartResult.PlanetaryPosition[] buildPlanetaryPositions(BirthData birthData, LocalDateTime utc,
+                                                                    double lagna, boolean[] fallbackUsed) {
         Locale locale = LocaleContextHolder.getLocale();
-        
-        // Generate positions for all planets using Swiss Ephemeris
-        Planet[] planets = Planet.values();
-        for (Planet planet : planets) {
+        int lagnaSign = signIndex(lagna);
+        List<ChartResult.PlanetaryPosition> positions = new ArrayList<>();
+        for (PlanetSample sample : samplePlanets(birthData, utc, fallbackUsed)) {
+            positions.add(buildPosition(sample, lagnaSign, locale));
+        }
+        return positions.toArray(new ChartResult.PlanetaryPosition[0]);
+    }
+
+    private List<PlanetSample> samplePlanets(BirthData birthData, LocalDateTime utc, boolean[] fallbackUsed) {
+        List<PlanetSample> samples = new ArrayList<>();
+        for (Planet planet : Planet.values()) {
             try {
-                // Get accurate planetary position from Swiss Ephemeris
                 PlanetaryPosition swissPos = SwissEphCalculator.calculatePlanetPosition(
-                    birthData.getBirthDateTime(),
-                    birthData.getLatitude(),
-                    birthData.getLongitude(),
-                    planet.getEnglishName()
-                );
-                
-                // Calculate rashi from longitude
-                Rashi rashi = Rashi.getRashiForDegree(swissPos.getLongitude());
-                
-                // Calculate degree within rashi
-                double degreeInRashi = rashi.getDegreeInRashi(swissPos.getLongitude());
-                
-                // Calculate house number (simplified - would need more complex calculation)
-                int houseNumber = calculateHouseNumber(swissPos.getLongitude(), birthData);
-                
-                // Determine exaltation status
-                String exaltationStatus = determineExaltationStatus(planet, swissPos.getLongitude());
-                String localizedStatus = localizeStatus(exaltationStatus, locale);
-                
-                String planetName = messageSource.getMessage(planet.getMessageKey(), null, planet.getEnglishName(), locale);
-                String rashiName = messageSource.getMessage(rashi.getMessageKey(), null, rashi.getEnglishName(), locale);
-                
-                positions.add(new ChartResult.PlanetaryPosition(
-                    planet, planetName, rashi, rashiName, degreeInRashi, houseNumber, swissPos.isRetrograde(), localizedStatus
-                ));
-                
+                        utc, birthData.getLatitude(), birthData.getLongitude(), planet.getEnglishName());
+                samples.add(new PlanetSample(planet, swissPos.getLongitude(), swissPos.isRetrograde()));
             } catch (Exception e) {
                 // Fallback to simplified calculation if Swiss Ephemeris fails
                 System.err.println("Warning: Using fallback calculation for " + planet.getEnglishName() + ": " + e.getMessage());
-                positions.add(generateFallbackPosition(planet, birthData));
+                ChartResult.PlanetaryPosition fallback = generateFallbackPosition(planet, birthData);
+                double longitude = fallback.getRashi().getStartDegree() + fallback.getDegreeInRashi();
+                samples.add(new PlanetSample(planet, longitude, fallback.isRetrograde()));
+                if (fallbackUsed != null) fallbackUsed[0] = true;
             }
         }
-        
-        return positions.toArray(new ChartResult.PlanetaryPosition[0]);
+        return samples;
     }
-    
-    private ChartResult.House[] generateAccurateHouses(BirthData birthData, ChartResult.PlanetaryPosition[] planetaryPositions) {
-        ChartResult.House[] houses = new ChartResult.House[12];
-        Locale locale = LocaleContextHolder.getLocale();
-        
-        try {
-            // Calculate house cusps using Swiss Ephemeris
-            double[] houseCusps = SwissEphCalculator.calculateHouseCusps(
-                birthData.getBirthDateTime(),
-                birthData.getLatitude(),
-                birthData.getLongitude()
-            );
-            
-            for (int i = 0; i < 12; i++) {
-                double cuspLongitude = houseCusps[i];
-                Rashi rashi = Rashi.getRashiForDegree(cuspLongitude);
-                String rashiName = messageSource.getMessage(rashi.getMessageKey(), null, rashi.getEnglishName(), locale);
-                
-                double startDegree = cuspLongitude;
-                double endDegree = (i < 11) ? houseCusps[i + 1] : houseCusps[0] + 360;
-                
-                // Find planets in this house
-                List<ChartResult.PlanetaryPosition> housePlanets = new ArrayList<>();
-                for (ChartResult.PlanetaryPosition position : planetaryPositions) {
-                    if (isPlanetInHouse(position, startDegree, endDegree)) {
-                        housePlanets.add(position);
-                    }
-                }
-                
-                houses[i] = new ChartResult.House(
-                    i + 1, rashi, rashiName, startDegree, endDegree,
-                    housePlanets.toArray(new ChartResult.PlanetaryPosition[0])
-                );
-            }
-            
-        } catch (Exception e) {
-            // Fallback to simplified calculation if Swiss Ephemeris fails
-            System.err.println("Warning: Using fallback house calculation: " + e.getMessage());
-            houses = generateFallbackHouses(birthData, planetaryPositions);
+
+    private List<PlanetSample> samplePlanets(LocalDateTime utc, double latitude, double longitude) {
+        List<PlanetSample> samples = new ArrayList<>();
+        for (Planet planet : Planet.values()) {
+            PlanetaryPosition swissPos = SwissEphCalculator.calculatePlanetPosition(utc, latitude, longitude, planet.getEnglishName());
+            samples.add(new PlanetSample(planet, swissPos.getLongitude(), swissPos.isRetrograde()));
         }
-        
+        return samples;
+    }
+
+    /** Build a rashi-chart planet row from a sidereal longitude, with house counted from the lagna sign. */
+    private ChartResult.PlanetaryPosition buildPosition(PlanetSample sample, int lagnaSign, Locale locale) {
+        double longitude = sample.longitude();
+        Rashi rashi = Rashi.getRashiForDegree(longitude);
+        double degreeInRashi = rashi.getDegreeInRashi(longitude);
+        int houseNumber = houseNumber(signIndex(longitude), lagnaSign);
+        String status = localizeStatus(determineExaltationStatus(sample.planet(), longitude), locale);
+        Nakshatra.Info nak = Nakshatra.of(longitude);
+
+        String planetName = messageSource.getMessage(sample.planet().getMessageKey(), null, sample.planet().getEnglishName(), locale);
+        String rashiName = messageSource.getMessage(rashi.getMessageKey(), null, rashi.getEnglishName(), locale);
+
+        return new ChartResult.PlanetaryPosition(
+                sample.planet(), planetName, rashi, rashiName, degreeInRashi, houseNumber,
+                sample.retrograde(), status, nak.name(), nak.pada(), nak.lord());
+    }
+
+    /** Build a divisional-chart planet row: same longitude, projected sign, houses from the varga lagna. */
+    private ChartResult.PlanetaryPosition buildVargaPosition(PlanetSample sample, int vargaLagnaSign,
+                                                              VargaType vargaType, Locale locale) {
+        double longitude = sample.longitude();
+        Rashi rashiD1 = Rashi.getRashiForDegree(longitude);
+        double degreeInRashi = rashiD1.getDegreeInRashi(longitude);
+        int vargaSign = VargaCalculator.vargaSignIndex(rashiD1, degreeInRashi, vargaType);
+        Rashi vargaRashi = Rashi.values()[vargaSign];
+        int houseNumber = houseNumber(vargaSign, vargaLagnaSign);
+
+        // Exaltation is a property of the sign the planet sits in, so evaluate it in the varga sign.
+        double vargaLongitude = vargaSign * 30.0 + degreeInRashi;
+        String status = localizeStatus(determineExaltationStatus(sample.planet(), vargaLongitude), locale);
+        Nakshatra.Info nak = Nakshatra.of(longitude);
+
+        String planetName = messageSource.getMessage(sample.planet().getMessageKey(), null, sample.planet().getEnglishName(), locale);
+        String rashiName = messageSource.getMessage(vargaRashi.getMessageKey(), null, vargaRashi.getEnglishName(), locale);
+
+        return new ChartResult.PlanetaryPosition(
+                sample.planet(), planetName, vargaRashi, rashiName, degreeInRashi, houseNumber,
+                sample.retrograde(), status, nak.name(), nak.pada(), nak.lord());
+    }
+
+    /**
+     * Whole-sign houses (the Parashari standard): house 1 is the lagna sign in full, house 2 the
+     * next sign, and so on. Each house spans exactly one sign, so its rashi always contains its
+     * planets — unlike quadrant systems such as Placidus, where a house straddles two signs.
+     */
+    private ChartResult.House[] buildWholeSignHouses(double lagnaLongitude, ChartResult.PlanetaryPosition[] positions) {
+        Locale locale = LocaleContextHolder.getLocale();
+        int lagnaSign = signIndex(lagnaLongitude);
+        ChartResult.House[] houses = new ChartResult.House[12];
+        for (int i = 0; i < 12; i++) {
+            int sign = (lagnaSign + i) % 12;
+            Rashi rashi = Rashi.values()[sign];
+            String rashiName = messageSource.getMessage(rashi.getMessageKey(), null, rashi.getEnglishName(), locale);
+            double startDegree = sign * 30.0;
+
+            List<ChartResult.PlanetaryPosition> housePlanets = new ArrayList<>();
+            for (ChartResult.PlanetaryPosition position : positions) {
+                if (position.getHouseNumber() == i + 1) {
+                    housePlanets.add(position);
+                }
+            }
+            houses[i] = new ChartResult.House(
+                    i + 1, rashi, rashiName, startDegree, startDegree + 30.0,
+                    housePlanets.toArray(new ChartResult.PlanetaryPosition[0]));
+        }
         return houses;
     }
-    
-    private int calculateHouseNumber(double planetLongitude, BirthData birthData) {
-        try {
-            double[] houseCusps = SwissEphCalculator.calculateHouseCusps(
-                birthData.getBirthDateTime(),
-                birthData.getLatitude(),
-                birthData.getLongitude()
-            );
-            
-            // Find which house the planet is in
-            for (int i = 0; i < 12; i++) {
-                double startCusp = houseCusps[i];
-                double endCusp = (i < 11) ? houseCusps[i + 1] : houseCusps[0] + 360;
-                
-                if (startCusp < endCusp) {
-                    if (planetLongitude >= startCusp && planetLongitude < endCusp) return i + 1;
-                } else {
-                    // House crosses 360/0 boundary
-                    if (planetLongitude >= startCusp || planetLongitude < endCusp) return i + 1;
-                }
-            }
-            
-            return 1; // Default fallback
-        } catch (Exception e) {
-            // Simplified fallback calculation
-            return ((int) (planetLongitude / 30) % 12) + 1;
-        }
+
+    /** Sign index 0-11 (Aries = 0) for a sidereal longitude. */
+    private static int signIndex(double longitude) {
+        double norm = ((longitude % 360.0) + 360.0) % 360.0;
+        int idx = (int) Math.floor(norm / 30.0);
+        return Math.min(idx, 11);
     }
-    
-    private boolean isPlanetInHouse(ChartResult.PlanetaryPosition position, double startDegree, double endDegree) {
-        double planetLongitude = position.getRashi().getStartDegree() + position.getDegreeInRashi();
-        
-        if (startDegree <= endDegree) {
-            return planetLongitude >= startDegree && planetLongitude < endDegree;
-        } else {
-            // Handle case where house spans across 0 degrees
-            return planetLongitude >= startDegree || planetLongitude < endDegree;
-        }
+
+    /** Whole-sign house number: count signs from the lagna sign. */
+    private static int houseNumber(int planetSign, int lagnaSign) {
+        return ((planetSign - lagnaSign + 12) % 12) + 1;
     }
-    
+
+    private static int vargaSignIndex(double longitude, VargaType vargaType) {
+        Rashi rashi = Rashi.getRashiForDegree(longitude);
+        return VargaCalculator.vargaSignIndex(rashi, rashi.getDegreeInRashi(longitude), vargaType);
+    }
+
+    /** UTC instant of the birth: birthDateTime is local clock time in the birth-place timezone. */
+    private static LocalDateTime toUtc(BirthData birthData) {
+        return birthData.getBirthDateTime().atZone(zoneOf(birthData))
+                .withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+    }
+
+    private static ZoneId zoneOf(BirthData birthData) {
+        return birthData.getTimeZone() == null ? ZoneOffset.UTC : birthData.getTimeZone();
+    }
+
     private String determineExaltationStatus(Planet planet, double longitude) {
         Rashi rashi = Rashi.getRashiForDegree(longitude);
         double degreeInRashi = longitude % 30;
@@ -459,8 +484,8 @@ public class AccurateChartGenerator implements ChartGenerator {
             Rashi rashi = Rashi.values()[rashiIndex];
             String rashiName = messageSource.getMessage(rashi.getMessageKey(), null, rashi.getEnglishName(), locale);
             
-            double startDegree = i * 30.0;
-            double endDegree = (i + 1) * 30.0;
+            double startDegree = rashiIndex * 30.0;
+            double endDegree = startDegree + 30.0;
             
             List<ChartResult.PlanetaryPosition> housePlanets = new ArrayList<>();
             for (ChartResult.PlanetaryPosition position : planetaryPositions) {
@@ -727,15 +752,16 @@ public class AccurateChartGenerator implements ChartGenerator {
         return strengths.toArray(new StrengthInfo[0]);
     }
     
-    private DashaPeriod[] generateDashaPeriods(DashaType dashaType, LocalDateTime startDate, LocalDateTime endDate) {
+    private DashaPeriod[] generateDashaPeriods(DashaType dashaType, LocalDateTime startDate, LocalDateTime endDate,
+                                               LocalDateTime birthUtc) {
         if (dashaType != DashaType.VIMSHOTTARI) {
             return new DashaPeriod[0]; // Only Vimshottari supported for now
         }
         
         try {
-             // Let's get Moon longitude
+             // Moon's sidereal longitude at the birth instant starts the Vimshottari cycle
              com.example.purnima.util.SwissEphCalculator.PlanetaryPosition moon = 
-                 SwissEphCalculator.calculatePlanetPosition(startDate, 0, 0, "Moon"); // Lat/Lon don't matter much for Moon longitude
+                 SwissEphCalculator.calculatePlanetPosition(birthUtc, 0, 0, "Moon"); // Lat/Lon don't matter for Moon longitude
              
              double moonLongitude = moon.getLongitude();
              

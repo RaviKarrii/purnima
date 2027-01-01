@@ -83,6 +83,15 @@ paths:
           required: true
           schema:
             type: string
+        - name: timezone
+          in: query
+          required: false
+          schema:
+            type: string
+          description: >-
+            IANA timezone of the birth place (e.g. Asia/Kolkata). birthTime is local clock time,
+            so omitting the timezone computes the chart for that time in the server's zone (UTC).
+            An invalid zone returns 400.
       responses:
         '200':
           description: Successful operation
@@ -90,6 +99,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChartResult'
+        '400':
+          description: Invalid timezone parameter
 
   /api/compatibility:
     post:

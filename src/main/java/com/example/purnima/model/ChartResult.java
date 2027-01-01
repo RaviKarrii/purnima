@@ -106,9 +106,19 @@ public class ChartResult {
         private final int houseNumber;
         private final boolean isRetrograde;
         private final String exaltationStatus;
+        private final String nakshatra;
+        private final int nakshatraPada;
+        private final String nakshatraLord;
 
         public PlanetaryPosition(Planet planet, String planetName, Rashi rashi, String rashiName, double degreeInRashi, 
                                int houseNumber, boolean isRetrograde, String exaltationStatus) {
+            this(planet, planetName, rashi, rashiName, degreeInRashi, houseNumber, isRetrograde, exaltationStatus,
+                 null, 0, null);
+        }
+
+        public PlanetaryPosition(Planet planet, String planetName, Rashi rashi, String rashiName, double degreeInRashi,
+                               int houseNumber, boolean isRetrograde, String exaltationStatus,
+                               String nakshatra, int nakshatraPada, String nakshatraLord) {
             this.planet = planet;
             this.planetName = planetName;
             this.rashi = rashi;
@@ -117,6 +127,9 @@ public class ChartResult {
             this.houseNumber = houseNumber;
             this.isRetrograde = isRetrograde;
             this.exaltationStatus = exaltationStatus;
+            this.nakshatra = nakshatra;
+            this.nakshatraPada = nakshatraPada;
+            this.nakshatraLord = nakshatraLord;
         }
 
         // Getters
@@ -128,6 +141,15 @@ public class ChartResult {
         public int getHouseNumber() { return houseNumber; }
         public boolean isRetrograde() { return isRetrograde; }
         public String getExaltationStatus() { return exaltationStatus; }
+
+        /** English name of the nakshatra (lunar mansion) the planet occupies, or null when not computed. */
+        public String getNakshatra() { return nakshatra; }
+
+        /** Pada (quarter) of the nakshatra, 1-4. */
+        public int getNakshatraPada() { return nakshatraPada; }
+
+        /** Vimshottari lord of the nakshatra. The Moon's nakshatra lord starts the dasha cycle. */
+        public String getNakshatraLord() { return nakshatraLord; }
     }
 
     /**

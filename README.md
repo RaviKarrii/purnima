@@ -163,7 +163,11 @@ Calculate Tithi, Vara, Nakshatra, Yoga, Karana.
 
 **2. Get Birth Chart**
 - **URL**: `GET /api/chart`
-- **Parameters**: `birthTime`, `latitude`, `longitude`, `placeName`
+- **Parameters**: `birthTime`, `latitude`, `longitude`, `placeName`, `timezone` (optional IANA zone, e.g. `Asia/Kolkata`)
+- **Example**: `GET /api/chart?birthTime=1990-05-15T14:30:00&latitude=19.076&longitude=72.877&placeName=Mumbai&timezone=Asia/Kolkata`
+- `birthTime` is local clock time at the birth place; the `timezone` converts it to the UTC instant Swiss Ephemeris needs. Without a timezone the server zone (UTC) is assumed, which shifts the lagna — always send the zone for real birth data.
+- Each planet carries its nakshatra, pada (1-4) and Vimshottari lord; the Moon's nakshatra is the Janma nakshatra.
+- Houses are whole-sign (Parashari): house 1 is the lagna sign in full, each house spans exactly one sign.
 
 **3. Get Vimshottari Dasa**
 - **URL**: `GET /api/dasa/vimshottari`

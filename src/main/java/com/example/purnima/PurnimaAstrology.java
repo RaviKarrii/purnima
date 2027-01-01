@@ -193,6 +193,31 @@ public class PurnimaAstrology {
     public ChartResult generateCompatibilityChart(BirthData maleBirthData, BirthData femaleBirthData) {
         return chartGenerator.generateCompatibilityChart(maleBirthData, femaleBirthData);
     }
+
+    /**
+     * Generate a transit chart: planets at {@code transitDateTime} placed in the natal houses.
+     *
+     * @param birthData Natal birth data
+     * @param transitDateTime Transit local date-time at the birth place
+     * @return ChartResult containing the transit chart
+     */
+    public ChartResult generateTransitChart(BirthData birthData, LocalDateTime transitDateTime) {
+        return chartGenerator.generateTransitChart(birthData, transitDateTime);
+    }
+
+    /**
+     * Generate a period horoscope chart (transit chart at the start of the period).
+     */
+    public ChartResult generateHoroscopeChart(BirthData birthData, ChartGenerator.PeriodType periodType, LocalDateTime startDate) {
+        return chartGenerator.generateHoroscopeChart(birthData, periodType, startDate);
+    }
+
+    /**
+     * Generate a divisional chart (varga) for the birth data.
+     */
+    public ChartResult generateDivisionalChart(BirthData birthData, ChartGenerator.VargaType vargaType) {
+        return chartGenerator.generateDivisionalChart(birthData, vargaType);
+    }
     
 
     
