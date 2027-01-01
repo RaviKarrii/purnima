@@ -47,6 +47,20 @@ public class MuhurtaResult {
         this.inauspiciousTimes = inauspiciousTimes;
     }
 
+    /**
+     * Shallow copy: fresh result with its own list containers so a caller mutating the copy cannot
+     * change the cached original. The list elements ({@link Choghadiya}, {@link Hora},
+     * {@link InauspiciousTimes}) are immutable and safely shared.
+     */
+    public MuhurtaResult copy() {
+        MuhurtaResult c = new MuhurtaResult();
+        c.dayChoghadiya = dayChoghadiya == null ? null : new java.util.ArrayList<>(dayChoghadiya);
+        c.nightChoghadiya = nightChoghadiya == null ? null : new java.util.ArrayList<>(nightChoghadiya);
+        c.horas = horas == null ? null : new java.util.ArrayList<>(horas);
+        c.inauspiciousTimes = inauspiciousTimes;
+        return c;
+    }
+
     public static class Choghadiya {
         private String name;
         private LocalDateTime startTime;

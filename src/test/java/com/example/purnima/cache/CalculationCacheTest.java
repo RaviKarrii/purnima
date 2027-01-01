@@ -17,7 +17,9 @@ import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Verifies the panchang and muhurta caches at the calculator layer: one computation per city-day,
@@ -134,7 +136,10 @@ class CalculationCacheTest {
         assertEquals(before.misses() + 1, afterFirst.misses());
         assertEquals(afterFirst.misses(), afterSecond.misses(), "second call must not recompute");
         assertEquals(afterFirst.hits() + 1, afterSecond.hits());
-        assertSame(first, second, "identical city-day returns the cached MuhurtaResult");
+        assertNotSame(first, second, "each caller gets its own copy of the cached result");
+        assertEquals(first.getDayChoghadiya().size(), second.getDayChoghadiya().size(),
+                "the copy carries the same choghadiya");
+        assertEquals(first.getDayChoghadiya().get(0).getName(), second.getDayChoghadiya().get(0).getName());
 
         // Nearby coordinates hit the same bucket
         muhurta.calculateMuhurta(DAY, 13.64, 79.42, IST);
@@ -143,6 +148,53 @@ class CalculationCacheTest {
         // A different day is a miss
         muhurta.calculateMuhurta(DAY.plusDays(1), TIRUPATI_LAT, TIRUPATI_LON, IST);
         assertEquals(afterSecond.misses() + 1, ((TtlCache.Stats) CalcCaches.stats().get("muhurta")).misses());
+    }
+
+    @Test
+    void mutatingAReturnedMuhurtaCannotPoisonTheCache() {
+        LocalDate day = DAY.plusDays(7);
+        MuhurtaResult first = muhurta.calculateMuhurta(day, TIRUPATI_LAT, TIRUPATI_LON, IST);
+        int daySize = first.getDayChoghadiya().size();
+        int nightSize = first.getNightChoghadiya().size();
+        int horaSize = first.getHoras().size();
+        assertTrue(daySize > 0 && nightSize > 0 && horaSize > 0);
+
+        // A caller mangles its own result object...
+        first.getDayChoghadiya().clear();
+        first.getNightChoghadiya().clear();
+        first.getHoras().clear();
+        first.setInauspiciousTimes(null);
+
+        // ...the next caller must still see the intact cached computation.
+        MuhurtaResult second = muhurta.calculateMuhurta(day, TIRUPATI_LAT, TIRUPATI_LON, IST);
+        assertEquals(daySize, second.getDayChoghadiya().size(), "day choghadiya survived the mutation");
+        assertEquals(nightSize, second.getNightChoghadiya().size(), "night choghadiya survived the mutation");
+        assertEquals(horaSize, second.getHoras().size(), "horas survived the mutation");
+        assertNotNull(second.getInauspiciousTimes(), "inauspicious times survived the mutation");
+    }
+
+    @Test
+    void mutatingAReturnedPanchangListCannotPoisonTheCache() {
+        LocalDate day = DAY.plusDays(9);
+        PanchangResult first = panchang.calculatePanchang(day.atStartOfDay(), TIRUPATI_LAT, TIRUPATI_LON, "Tirupati", IST);
+        int tithi = first.getTithi().size();
+        int nakshatra = first.getNakshatra().size();
+        int yoga = first.getYoga().size();
+        int karana = first.getKarana().size();
+        assertTrue(tithi > 0 && nakshatra > 0 && yoga > 0 && karana > 0);
+
+        first.getTithi().clear();
+        first.getNakshatra().clear();
+        first.getYoga().clear();
+        first.getKarana().clear();
+
+        long missesBefore = panchangStats().misses();
+        PanchangResult second = panchang.calculatePanchang(day.atStartOfDay(), TIRUPATI_LAT, TIRUPATI_LON, "Tirupati", IST);
+        assertEquals(missesBefore, panchangStats().misses(), "must be served from the cache");
+        assertEquals(tithi, second.getTithi().size(), "tithi list survived the mutation");
+        assertEquals(nakshatra, second.getNakshatra().size(), "nakshatra list survived the mutation");
+        assertEquals(yoga, second.getYoga().size(), "yoga list survived the mutation");
+        assertEquals(karana, second.getKarana().size(), "karana list survived the mutation");
     }
 
     @Test

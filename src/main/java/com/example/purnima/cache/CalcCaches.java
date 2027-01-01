@@ -42,9 +42,14 @@ public final class CalcCaches {
     public static final String GRID_PROPERTY = "purnima.cache.grid-degrees";
 
     private static final boolean ENABLED = booleanSetting(ENABLED_PROPERTY, "PURNIMA_CACHE_ENABLED", true);
-    private static final long TTL_SECONDS = longSetting(TTL_PROPERTY, "PURNIMA_CACHE_TTL_SECONDS", 21600L);
-    private static final int MAX_ENTRIES = (int) longSetting(MAX_ENTRIES_PROPERTY, "PURNIMA_CACHE_MAX_ENTRIES", 5000L);
-    private static final double GRID_DEGREES = doubleSetting(GRID_PROPERTY, "PURNIMA_CACHE_GRID_DEGREES", 0.1);
+    private static final long TTL_SECONDS = Math.min(
+            positive(longSetting(TTL_PROPERTY, "PURNIMA_CACHE_TTL_SECONDS", 21600L), 21600L),
+            365L * 24 * 3600);
+    private static final int MAX_ENTRIES = (int) Math.min(
+            positive(longSetting(MAX_ENTRIES_PROPERTY, "PURNIMA_CACHE_MAX_ENTRIES", 5000L), 5000L),
+            Integer.MAX_VALUE);
+    private static final double GRID_DEGREES =
+            nonNegative(doubleSetting(GRID_PROPERTY, "PURNIMA_CACHE_GRID_DEGREES", 0.1), 0.1);
 
     private static final TtlCache<String, PanchangResult> PANCHANG =
             new TtlCache<>(MAX_ENTRIES, Duration.ofSeconds(TTL_SECONDS), Clock.systemUTC());
@@ -101,10 +106,20 @@ public final class CalcCaches {
         return PANCHANG.computeIfAbsent(key, supplier);
     }
 
-    /** Return the cached muhurta for the key, or compute and store it when missing. */
+    /**
+     * Return the cached muhurta for the key, or compute and store it when missing.
+     *
+     * <p>MuhurtaResult is a mutable bean (setters on every field), so the cache never hands a
+     * shared instance out: the stored copy is private and every caller receives its own shallow
+     * copy. Mutating a result therefore cannot poison the cache for the next caller.
+     */
     public static MuhurtaResult muhurta(String key, java.util.function.Supplier<MuhurtaResult> supplier) {
         if (!ENABLED) return supplier.get();
-        return MUHURTA.computeIfAbsent(key, supplier);
+        MuhurtaResult cached = MUHURTA.get(key);
+        if (cached != null) return cached.copy();
+        MuhurtaResult fresh = supplier.get();
+        MUHURTA.put(key, fresh.copy());
+        return fresh;
     }
 
     /**
@@ -114,10 +129,16 @@ public final class CalcCaches {
      */
     public static PanchangResult relabel(PanchangResult cached, LocalDateTime dateTime,
                                          double latitude, double longitude, String placeName) {
+        // Fresh list copies: a caller sorting or appending to the response lists must not be able
+        // to mutate the cached computation. The list elements are immutable value objects.
         return new PanchangResult(dateTime, latitude, longitude, placeName,
                 cached.getSunrise(), cached.getSunset(), cached.getMoonrise(), cached.getMoonset(),
-                cached.getTithi(), cached.getVara(), cached.getNakshatra(), cached.getYoga(),
-                cached.getKarana(), cached.getMuhurta());
+                copyOf(cached.getTithi()), cached.getVara(), copyOf(cached.getNakshatra()),
+                copyOf(cached.getYoga()), copyOf(cached.getKarana()), cached.getMuhurta());
+    }
+
+    private static <T> java.util.List<T> copyOf(java.util.List<T> source) {
+        return source == null ? null : new java.util.ArrayList<>(source);
     }
 
     /** Snapshot of both caches for diagnostics and the /api/cache endpoints. */
@@ -153,6 +174,15 @@ public final class CalcCaches {
         } catch (NumberFormatException e) {
             return fallback;
         }
+    }
+
+    /** Reject zero/negative settings: a 0-second TTL or a 0-entry cache is almost certainly a typo. */
+    private static long positive(long value, long fallback) {
+        return value > 0 ? value : fallback;
+    }
+
+    private static double nonNegative(double value, double fallback) {
+        return Double.isFinite(value) && value >= 0 ? value : fallback;
     }
 
     private static double doubleSetting(String property, String env, double fallback) {
