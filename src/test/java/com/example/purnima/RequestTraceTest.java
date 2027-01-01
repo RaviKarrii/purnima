@@ -93,6 +93,19 @@ class RequestTraceTest {
     }
 
     @Test
+    void telemetryEndpointsAreNotRecordedInTheLog() throws Exception {
+        RequestTraceFilter filter = new RequestTraceFilter(true);
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/cache/stats"),
+                new MockHttpServletResponse(), new MockFilterChain());
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/cache/trace"),
+                new MockHttpServletResponse(), new MockFilterChain());
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/trace/requests"),
+                new MockHttpServletResponse(), new MockFilterChain());
+
+        assertTrue(RequestTrace.recent(5).isEmpty(), "dashboard polling must not pollute the request log");
+    }
+
+    @Test
     void disabledFilterRecordsNothing() throws Exception {
         RequestTraceFilter filter = new RequestTraceFilter(false);
         filter.doFilter(new MockHttpServletRequest("GET", "/api/panchang"),

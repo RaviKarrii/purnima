@@ -29,6 +29,14 @@ public class RequestTraceFilter extends OncePerRequestFilter {
     }
 
     @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        // Do not let the telemetry endpoints (and the dashboard polling them) fill the request log
+        // with their own reads — the admin view should show real API traffic.
+        String uri = request.getRequestURI();
+        return uri.startsWith("/api/cache") || uri.startsWith("/api/trace");
+    }
+
+    @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         long start = System.nanoTime();

@@ -322,7 +322,9 @@ seconds across that bucket, well inside the resolution of a panchang or muhurta 
   `GET /api/trace/requests?limit=50` returns the recent HTTP request log (method, path, query,
   status, duration — no headers or keys).
 - Admin dashboard: open `/admin` in a browser for live cards (hit rates, config), the cached-entry
-  table, the cache trace feed and the request log, refreshing every 2 s. If the API key is set, paste
+  table, the cache trace feed and the request log (refreshes every 5 s by default — four API reads
+  per poll, chosen so the dashboard stays well inside the default 120 req/min rate limit; the
+  dashboard's own reads are not recorded in the request log). If the API key is set, paste
   it into the dashboard's key field (stored in localStorage and sent as `X-API-Key`).
 
 ### Ephemeris data

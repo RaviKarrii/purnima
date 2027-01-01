@@ -69,10 +69,10 @@
   <span class="spacer"></span>
   <span class="pill"><span id="conn" class="dot"></span><span id="connText">connecting…</span></span>
   <span class="pill" id="updated">—</span>
-  <select id="interval" title="refresh interval">
-    <option value="2000">every 2s</option>
-    <option value="5000">every 5s</option>
+  <select id="interval" title="refresh interval (4 requests per poll; keep >=5s with the default 120 req/min rate limit)">
+    <option value="5000" selected>every 5s</option>
     <option value="10000">every 10s</option>
+    <option value="30000">every 30s</option>
     <option value="0">paused</option>
   </select>
   <input id="key" type="password" placeholder="API key (optional)" title="Sent as X-API-Key when the API is gated">
