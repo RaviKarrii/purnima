@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Purnima · admin</title>
+<style>
+  :root {
+    --bg: #070b14; --panel: #0f1626; --panel2: #131c30; --line: #1f2a44;
+    --text: #e6ecf5; --muted: #8ea0bd; --dim: #5c6f8f;
+    --green: #34d399; --amber: #fbbf24; --red: #fb7185; --cyan: #22d3ee; --violet: #a78bfa; --blue: #60a5fa;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+           padding: 14px 18px; border-bottom: 1px solid var(--line); background: #0a1120; position: sticky; top: 0; z-index: 5; }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand h1 { margin: 0; font-size: 16px; letter-spacing: .5px; }
+  .brand small { color: var(--muted); }
+  .spacer { flex: 1 1 auto; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); display: inline-block; margin-right: 6px; vertical-align: -1px; }
+  .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .pill { padding: 3px 9px; border-radius: 999px; font-size: 11px; border: 1px solid var(--line); color: var(--muted); }
+  button, select, input { background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+                          border-radius: 6px; padding: 5px 10px; font: inherit; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--cyan); color: #fff; }
+  button.danger:hover { border-color: var(--red); color: var(--red); }
+  input#key { width: 190px; }
+  main { padding: 18px; display: grid; gap: 16px; max-width: 1500px; margin: 0 auto; }
+  .cards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .big { font-size: 26px; font-weight: 700; letter-spacing: .5px; }
+  .kv { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+  .kv span:first-child { color: var(--muted); }
+  .bar { height: 6px; border-radius: 3px; background: #1a2540; overflow: hidden; margin: 8px 0 10px; }
+  .bar > i { display: block; height: 100%; background: var(--green); width: 0; transition: width .3s; }
+  .grid2 { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  @media (max-width: 1050px) { .grid2 { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .8px;
+       color: var(--dim); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+  td { padding: 6px 8px; border-bottom: 1px solid #151f35; vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .scroll { max-height: 430px; overflow: auto; margin: 0 -6px; }
+  .muted { color: var(--muted); }
+  .dim { color: var(--dim); }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 11px; border: 1px solid var(--line); }
+  .t-HIT { color: var(--green); border-color: rgba(52,211,153,.45); }
+  .t-MISS { color: var(--amber); border-color: rgba(251,191,36,.45); }
+  .t-COMPUTE { color: var(--cyan); border-color: rgba(34,211,238,.45); }
+  .t-EXPIRE, .t-EVICT { color: var(--red); border-color: rgba(251,113,133,.45); }
+  .t-CLEAR { color: var(--muted); }
+  .s-2 { color: var(--green); } .s-3 { color: var(--cyan); } .s-4 { color: var(--amber); } .s-5 { color: var(--red); }
+  .empty { padding: 18px; text-align: center; color: var(--dim); }
+  section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  section.panel .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  section.panel h2 { margin: 0; font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  footer { color: var(--dim); text-align: center; padding: 6px 0 18px; }
+  code { color: var(--cyan); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><h1>PURNIMA</h1><small>admin · cache tracking &amp; tracing</small></div>
+  <span class="spacer"></span>
+  <span class="pill"><span id="conn" class="dot"></span><span id="connText">connecting…</span></span>
+  <span class="pill" id="updated">—</span>
+  <select id="interval" title="refresh interval">
+    <option value="2000">every 2s</option>
+    <option value="5000">every 5s</option>
+    <option value="10000">every 10s</option>
+    <option value="0">paused</option>
+  </select>
+  <input id="key" type="password" placeholder="API key (optional)" title="Sent as X-API-Key when the API is gated">
+  <button id="refresh">Refresh</button>
+</header>
+
+<main>
+  <section class="cards">
+    <div class="card">
+      <h2>Request volume</h2>
+      <div class="big" id="reqTotal">0</div>
+      <div class="bar"><i id="reqBar" style="background: var(--cyan)"></i></div>
+      <div class="kv"><span>recorded in buffer</span><span id="reqRecorded">0</span></div>
+      <div class="kv"><span>errors in view</span><span id="reqErrors">0</span></div>
+    </div>
+    <div class="card" id="cardPanchang">
+      <h2>Panchang cache</h2>
+      <div class="big" id="p_hitRatio">—</div>
+      <div class="bar"><i id="p_bar"></i></div>
+      <div class="kv"><span>hits / misses</span><span id="p_hm">0 / 0</span></div>
+      <div class="kv"><span>entries</span><span id="p_entries">0</span></div>
+      <div class="kv"><span>evictions / expired</span><span id="p_ev">0 / 0</span></div>
+    </div>
+    <div class="card" id="cardMuhurta">
+      <h2>Muhurta cache</h2>
+      <div class="big" id="m_hitRatio">—</div>
+      <div class="bar"><i id="m_bar"></i></div>
+      <div class="kv"><span>hits / misses</span><span id="m_hm">0 / 0</span></div>
+      <div class="kv"><span>entries</span><span id="m_entries">0</span></div>
+      <div class="kv"><span>evictions / expired</span><span id="m_ev">0 / 0</span></div>
+    </div>
+    <div class="card">
+      <h2>Cache config</h2>
+      <div class="kv"><span>enabled</span><span id="c_enabled">—</span></div>
+      <div class="kv"><span>TTL</span><span id="c_ttl">—</span></div>
+      <div class="kv"><span>max entries</span><span id="c_max">—</span></div>
+      <div class="kv"><span>grid</span><span id="c_grid">—</span></div>
+      <div class="kv"><span>trace size</span><span id="c_trace">—</span></div>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="panel">
+      <div class="head">
+        <h2>Cached entries</h2>
+        <span class="spacer"></span>
+        <button id="clearCaches" class="danger">Clear caches</button>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr>
+            <th>cache</th><th>date</th><th>lat/lon</th><th>zone / locale</th>
+            <th>hits</th><th>cached</th><th>expires in</th>
+          </tr></thead>
+          <tbody id="entriesBody"><tr><td colspan="7" class="empty">no cached entries yet</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="head"><h2>Cache trace</h2><span class="pill" id="traceCount">0 events</span></div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>time</th><th>cache</th><th>op</th><th>key</th><th>compute</th></tr></thead>
+          <tbody id="traceBody"><tr><td colspan="5" class="empty">no cache operations yet</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="head">
+      <h2>Recent requests</h2>
+      <span class="spacer"></span>
+      <button id="clearRequests" class="danger">Clear request log</button>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>time</th><th>method</th><th>path</th><th>query</th><th>status</th><th>took</th></tr></thead>
+        <tbody id="requestsBody"><tr><td colspan="6" class="empty">no requests recorded</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>polls <code>/api/cache/stats · /api/cache/entries · /api/cache/trace · /api/trace/requests</code></footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const keyInput = $('key');
+  keyInput.value = localStorage.getItem('purnimaAdminKey') || '';
+  keyInput.addEventListener('change', () => localStorage.setItem('purnimaAdminKey', keyInput.value.trim()));
+
+  let serverSkew = 0; // serverMillis - clientMillis, from the last stats payload
+  const now = () => Date.now() + serverSkew;
+  const rel = ms => {
+    const d = Math.round(ms / 1000);
+    if (d < 60) return d + 's';
+    if (d < 3600) return Math.round(d / 60) + 'm';
+    if (d < 86400) return (d / 3600).toFixed(1) + 'h';
+    return (d / 86400).toFixed(1) + 'd';
+  };
+  const clock = ms => new Date(ms).toLocaleTimeString('en-GB', {hour12: false});
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  function headers() {
+    const h = {};
+    const k = keyInput.value.trim();
+    if (k) h['X-API-Key'] = k;
+    return h;
+  }
+  async function api(path, opts) {
+    const res = await fetch(path, Object.assign({headers: headers()}, opts || {}));
+    if (!res.ok) throw new Error(res.status + ' ' + res.statusText);
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  function decodeKey(key) {
+    if (!key) return {date: '—', loc: '—', zone: '—'};
+    const p = key.split('|');
+    if (p.length < 6) return {date: '—', loc: '—', zone: '—'};
+    return { cacheType: p[0], date: p[1], loc: p[2] + ', ' + p[3], zone: p[4] + ' · ' + p[5] };
+  }
+
+  function setDot(ok, msg) {
+    $('conn').className = 'dot ' + (ok ? 'ok' : 'err');
+    $('connText').textContent = msg;
+  }
+
+  function renderStats(s) {
+    if (s.serverMillis) serverSkew = s.serverMillis - Date.now();
+    $('c_enabled').textContent = s.enabled ? 'true' : 'false';
+    $('c_ttl').textContent = s.ttlSeconds + ' s (' + (s.ttlSeconds / 3600).toFixed(1) + ' h)';
+    $('c_max').textContent = s.maxEntries;
+    $('c_grid').textContent = s.gridDegrees + '°';
+    $('c_trace').textContent = s.traceSize;
+    for (const [prefix, cache] of [['p_', s.panchang], ['m_', s.muhurta]]) {
+      const total = cache.hits + cache.misses;
+      const ratio = total ? Math.round(100 * cache.hits / total) : 0;
+      $(prefix + 'hitRatio').textContent = total ? ratio + '% hit rate' : 'no traffic yet';
+      $(prefix + 'hitRatio').style.color = total ? (ratio >= 50 ? 'var(--green)' : 'var(--amber)') : 'var(--dim)';
+      $(prefix + 'bar').style.width = ratio + '%';
+      $(prefix + 'bar').style.background = ratio >= 50 ? 'var(--green)' : 'var(--amber)';
+      $(prefix + 'hm').textContent = cache.hits + ' / ' + cache.misses;
+      $(prefix + 'entries').textContent = cache.entries + ' / ' + s.maxEntries;
+      $(prefix + 'ev').textContent = cache.evictions + ' / ' + cache.expired;
+    }
+  }
+
+  function renderEntries(doc) {
+    const rows = [];
+    for (const cache of ['panchang', 'muhurta']) {
+      for (const e of (doc[cache] || [])) {
+        const k = decodeKey(e.key);
+        const expiresIn = e.expiresAtMillis - now();
+        rows.push(`<tr>
+          <td><span class="tag t-${cache === 'panchang' ? 'COMPUTE' : 'MISS'}">${cache}</span></td>
+          <td>${esc(k.date)}</td>
+          <td>${esc(k.loc)}</td>
+          <td class="muted">${esc(k.zone)}</td>
+          <td>${e.hits}</td>
+          <td class="muted" title="${clock(e.createdAtMillis)}">${rel(now() - e.createdAtMillis)} ago</td>
+          <td class="${expiresIn < 600000 ? 's-4' : 'muted'}">${expiresIn > 0 ? rel(expiresIn) : 'expired'}</td>
+        </tr>`);
+      }
+    }
+    $('entriesBody').innerHTML = rows.length ? rows.join('')
+      : '<tr><td colspan="7" class="empty">no cached entries yet — request a panchang or muhurta</td></tr>';
+  }
+
+  function renderTrace(events) {
+    $('traceCount').textContent = events.length + ' event' + (events.length === 1 ? '' : 's');
+    if (!events.length) {
+      $('traceBody').innerHTML = '<tr><td colspan="5" class="empty">no cache operations yet</td></tr>';
+      return;
+    }
+    $('traceBody').innerHTML = events.map(e => {
+      const k = decodeKey(e.key);
+      const ms = e.durationNanos ? (e.durationNanos / 1e6).toFixed(1) + ' ms' : '—';
+      const keyText = e.key ? esc(k.date + ' ' + k.loc + ' ' + k.zone) : '—';
+      return `<tr>
+        <td class="muted" title="${e.timestampMillis}">${clock(e.timestampMillis)}</td>
+        <td>${esc(e.cache)}</td>
+        <td><span class="tag t-${esc(e.op)}">${esc(e.op)}</span></td>
+        <td class="muted">${keyText}</td>
+        <td class="${e.durationNanos ? 's-3' : 'dim'}">${ms}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function renderRequests(doc) {
+    $('reqTotal').textContent = doc.totalRequests;
+    $('reqRecorded').textContent = doc.recorded + ' / ' + doc.maxEvents;
+    $('reqErrors').textContent = doc.errorsInView;
+    $('reqBar').style.width = Math.min(100, Math.round(100 * doc.recorded / Math.max(1, doc.maxEvents))) + '%';
+    const rows = doc.requests || [];
+    if (!rows.length) {
+      $('requestsBody').innerHTML = '<tr><td colspan="6" class="empty">no requests recorded</td></tr>';
+      return;
+    }
+    $('requestsBody').innerHTML = rows.map(r => {
+      const cls = 's-' + String(r.status).charAt(0);
+      return `<tr>
+        <td class="muted" title="${r.timestampMillis}">${clock(r.timestampMillis)}</td>
+        <td>${esc(r.method)}</td>
+        <td>${esc(r.path)}</td>
+        <td class="dim">${esc(r.query || '')}</td>
+        <td class="${cls}">${r.status}</td>
+        <td class="${r.durationMillis > 500 ? 's-4' : 'muted'}">${r.durationMillis} ms</td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function refresh() {
+    try {
+      const [stats, entries, trace, requests] = await Promise.all([
+        api('/api/cache/stats'),
+        api('/api/cache/entries'),
+        api('/api/cache/trace?limit=100'),
+        api('/api/trace/requests?limit=100')
+      ]);
+      renderStats(stats);
+      renderEntries(entries);
+      renderTrace(trace);
+      renderRequests(requests);
+      setDot(true, 'live');
+      $('updated').textContent = 'updated ' + new Date().toLocaleTimeString('en-GB', {hour12: false});
+    } catch (err) {
+      setDot(false, 'error · ' + err.message);
+    }
+  }
+
+  let timer = null;
+  function schedule() {
+    if (timer) clearInterval(timer);
+    const ms = Number($('interval').value);
+    timer = ms > 0 ? setInterval(refresh, ms) : null;
+  }
+  $('interval').addEventListener('change', schedule);
+  $('refresh').addEventListener('click', refresh);
+  $('clearCaches').addEventListener('click', async () => {
+    if (!confirm('Clear both caches?')) return;
+    try { await api('/api/cache', {method: 'DELETE'}); await refresh(); } catch (e) { setDot(false, 'error · ' + e.message); }
+  });
+  $('clearRequests').addEventListener('click', async () => {
+    if (!confirm('Clear the request log?')) return;
+    try { await api('/api/trace/requests', {method: 'DELETE'}); await refresh(); } catch (e) { setDot(false, 'error · ' + e.message); }
+  });
+
+  refresh();
+  schedule();
+})();
+</script>
+</body>
+</html>

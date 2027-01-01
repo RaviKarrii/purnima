@@ -316,6 +316,14 @@ seconds across that bucket, well inside the resolution of a panchang or muhurta 
   exact coordinates, not the first requester's.
 - `GET /api/cache/stats` reports config plus hit/miss/entry counts; `DELETE /api/cache` empties both
   caches. The cache is per instance: with multiple replicas each one warms its own.
+- Tracking: `GET /api/cache/entries` lists every cached entry with creation time, last access,
+  expiry and per-entry hit count. Tracing: `GET /api/cache/trace?limit=50` returns the most recent
+  cache operations (HIT / MISS / COMPUTE with duration / EXPIRE / EVICT / CLEAR) newest first, and
+  `GET /api/trace/requests?limit=50` returns the recent HTTP request log (method, path, query,
+  status, duration — no headers or keys).
+- Admin dashboard: open `/admin` in a browser for live cards (hit rates, config), the cached-entry
+  table, the cache trace feed and the request log, refreshing every 2 s. If the API key is set, paste
+  it into the dashboard's key field (stored in localStorage and sent as `X-API-Key`).
 
 ### Ephemeris data
 

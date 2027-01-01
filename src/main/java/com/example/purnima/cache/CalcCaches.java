@@ -8,7 +8,9 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -40,6 +42,7 @@ public final class CalcCaches {
     public static final String TTL_PROPERTY = "purnima.cache.ttl-seconds";
     public static final String MAX_ENTRIES_PROPERTY = "purnima.cache.max-entries";
     public static final String GRID_PROPERTY = "purnima.cache.grid-degrees";
+    public static final String TRACE_SIZE_PROPERTY = "purnima.cache.trace-size";
 
     private static final boolean ENABLED = booleanSetting(ENABLED_PROPERTY, "PURNIMA_CACHE_ENABLED", true);
     private static final long TTL_SECONDS = Math.min(
@@ -50,11 +53,15 @@ public final class CalcCaches {
             Integer.MAX_VALUE);
     private static final double GRID_DEGREES =
             nonNegative(doubleSetting(GRID_PROPERTY, "PURNIMA_CACHE_GRID_DEGREES", 0.1), 0.1);
+    private static final int TRACE_SIZE = (int) Math.min(
+            nonNegative(longSetting(TRACE_SIZE_PROPERTY, "PURNIMA_CACHE_TRACE_SIZE",
+                    TtlCache.DEFAULT_TRACE_SIZE), TtlCache.DEFAULT_TRACE_SIZE),
+            10000L);
 
     private static final TtlCache<String, PanchangResult> PANCHANG =
-            new TtlCache<>(MAX_ENTRIES, Duration.ofSeconds(TTL_SECONDS), Clock.systemUTC());
+            new TtlCache<>(MAX_ENTRIES, Duration.ofSeconds(TTL_SECONDS), Clock.systemUTC(), TRACE_SIZE);
     private static final TtlCache<String, MuhurtaResult> MUHURTA =
-            new TtlCache<>(MAX_ENTRIES, Duration.ofSeconds(TTL_SECONDS), Clock.systemUTC());
+            new TtlCache<>(MAX_ENTRIES, Duration.ofSeconds(TTL_SECONDS), Clock.systemUTC(), TRACE_SIZE);
 
     private CalcCaches() {
     }
@@ -72,7 +79,10 @@ public final class CalcCaches {
     /** Round a coordinate (lat or lon) onto the cache grid so nearby places share an entry. */
     public static double snap(double coordinate) {
         if (GRID_DEGREES <= 0) return coordinate;
-        return Math.round(coordinate / GRID_DEGREES) * GRID_DEGREES;
+        double snapped = Math.round(coordinate / GRID_DEGREES) * GRID_DEGREES;
+        // Math.round(136 * 0.1) is 13.600000000000001 in binary floating point; trim that noise so
+        // the key (and the admin dashboard) reads 13.6, not 13.600000000000001.
+        return Math.round(snapped * 1e9) / 1e9;
     }
 
     /**
@@ -148,9 +158,46 @@ public final class CalcCaches {
         out.put("ttlSeconds", TTL_SECONDS);
         out.put("maxEntries", MAX_ENTRIES);
         out.put("gridDegrees", GRID_DEGREES);
+        out.put("traceSize", TRACE_SIZE);
+        out.put("serverMillis", System.currentTimeMillis());
         out.put("panchang", PANCHANG.stats());
         out.put("muhurta", MUHURTA.stats());
         return out;
+    }
+
+    /** Tracking view: each cached entry with its creation, last-access time, expiry and hit count. */
+    public static Map<String, Object> entries() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("panchang", PANCHANG.entries());
+        out.put("muhurta", MUHURTA.entries());
+        return out;
+    }
+
+    /**
+     * Tracing view: the most recent operations across both caches, newest first, each tagged with
+     * the cache it happened in.
+     */
+    public static List<Map<String, Object>> trace(int limit) {
+        List<Map<String, Object>> events = new ArrayList<>();
+        int perCache = Math.max(1, Math.min(limit, 10000));
+        addEvents(events, "panchang", PANCHANG.trace(perCache));
+        addEvents(events, "muhurta", MUHURTA.trace(perCache));
+        events.sort((a, b) -> Long.compare((Long) b.get("timestampMillis"), (Long) a.get("timestampMillis")));
+        if (events.size() > limit) return new ArrayList<>(events.subList(0, limit));
+        return events;
+    }
+
+    private static void addEvents(List<Map<String, Object>> sink, String cacheName,
+                                  List<TtlCache.TraceEvent<String>> events) {
+        for (TtlCache.TraceEvent<String> e : events) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("cache", cacheName);
+            m.put("timestampMillis", e.timestampMillis());
+            m.put("op", e.op());
+            m.put("key", e.key());
+            m.put("durationNanos", e.durationNanos());
+            sink.add(m);
+        }
     }
 
     /** Empty both caches and reset their counters. */
