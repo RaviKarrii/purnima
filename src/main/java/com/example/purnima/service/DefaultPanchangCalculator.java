@@ -1,6 +1,7 @@
 package com.example.purnima.service;
 
 import com.example.purnima.api.PanchangCalculator;
+import com.example.purnima.cache.CalcCaches;
 import com.example.purnima.model.BirthData;
 import com.example.purnima.model.PanchangResult;
 import com.example.purnima.util.SwissEphCalculator;
@@ -43,7 +44,17 @@ public class DefaultPanchangCalculator implements PanchangCalculator {
 
     @Override
     public PanchangResult calculatePanchang(LocalDateTime dateTime, double latitude, double longitude, String placeName, java.time.ZoneId zoneId) {
+        // One panchang per city-day: served from cache when present, computed otherwise.
         Locale locale = LocaleContextHolder.getLocale();
+        String key = CalcCaches.panchangKey(dateTime, latitude, longitude, zoneId, locale);
+        PanchangResult cached = CalcCaches.panchang(key,
+                () -> computePanchang(dateTime, latitude, longitude, placeName, zoneId, locale));
+        // Echo the caller's own place name / coordinates rather than the first requester's.
+        return CalcCaches.relabel(cached, dateTime, latitude, longitude, placeName);
+    }
+
+    private PanchangResult computePanchang(LocalDateTime dateTime, double latitude, double longitude, String placeName,
+                                           java.time.ZoneId zoneId, Locale locale) {
         java.time.LocalDate localDate = dateTime.toLocalDate();
         LocalDateTime dayStart = localDate.atStartOfDay();
         LocalDateTime dayEnd = localDate.plusDays(1).atStartOfDay();

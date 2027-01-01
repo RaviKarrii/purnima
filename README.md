@@ -285,6 +285,10 @@ All settings have working defaults; every one of them is overridable by environm
 | Variable | Property | Default | Purpose |
 |---|---|---|---|
 | `PORT` | `server.port` | `8080` | HTTP port (set by most PaaS platforms) |
+| `PURNIMA_CACHE_ENABLED` | `purnima.cache.enabled` | `true` | Cache panchang/muhurta results per city-day |
+| `PURNIMA_CACHE_TTL_SECONDS` | `purnima.cache.ttl-seconds` | `21600` (6 h) | How long a cached city-day result is reused |
+| `PURNIMA_CACHE_MAX_ENTRIES` | `purnima.cache.max-entries` | `5000` | Upper bound per cache (LRU eviction) |
+| `PURNIMA_CACHE_GRID_DEGREES` | `purnima.cache.grid-degrees` | `0.1` (~11 km) | Coordinate rounding so nearby places share one entry |
 | `PURNIMA_API_KEY` | `app.security.api-key` | *(empty = open API)* | When set, `/api/**` requires the key |
 | `PURNIMA_API_KEY_HEADER` | `app.security.header-name` | `X-API-Key` | Header carrying the key (`Authorization: Bearer` also accepted) |
 | `PURNIMA_RATE_LIMIT_ENABLED` | `app.rate-limit.enabled` | `true` | Per-client token bucket on `/api/**` |
@@ -296,6 +300,22 @@ All settings have working defaults; every one of them is overridable by environm
 
 Rate limiting is in-process, so it applies per instance; front the service with a gateway limit if
 you scale beyond one instance.
+
+### Result caching
+
+Panchang and muhurta results are cached in-process per **city-day**. The cache key is
+(day, snapped coordinates, timezone, locale) — coordinates are rounded to
+`purnima.cache.grid-degrees` (default 0.1°, ~11 km) so a city and its suburbs share one entry,
+and the locale is part of the key because the response names are localised. Sunrise moves by only
+seconds across that bucket, well inside the resolution of a panchang or muhurta reading.
+
+- One computation per city-day, then every subsequent request — including each day stepped over by
+  the range muhurta endpoints (`/api/muhurta/marriage`, `/vehicle`, …) — is served from memory.
+- Entries expire after `purnima.cache.ttl-seconds` (default 6 h) and the cache is bounded
+  (`purnima.cache.max-entries`, LRU eviction). The response echoes the caller's own place name and
+  exact coordinates, not the first requester's.
+- `GET /api/cache/stats` reports config plus hit/miss/entry counts; `DELETE /api/cache` empties both
+  caches. The cache is per instance: with multiple replicas each one warms its own.
 
 ### Ephemeris data
 

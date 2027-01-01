@@ -1,6 +1,7 @@
 package com.example.purnima.service;
 
 import com.example.purnima.api.MuhurtaCalculator;
+import com.example.purnima.cache.CalcCaches;
 import com.example.purnima.model.MuhurtaResult;
 import com.example.purnima.util.SwissEphCalculator;
 import de.thmac.swisseph.SweConst;
@@ -104,6 +105,13 @@ public class DefaultMuhurtaCalculator implements MuhurtaCalculator {
 
     @Override
     public MuhurtaResult calculateMuhurta(LocalDate date, double latitude, double longitude, ZoneId zoneId) {
+        // One muhurta per city-day: choghadiya/hora/rahukalam depend only on date, place and zone.
+        Locale locale = LocaleContextHolder.getLocale();
+        String key = CalcCaches.muhurtaKey(date, latitude, longitude, zoneId, locale);
+        return CalcCaches.muhurta(key, () -> computeMuhurta(date, latitude, longitude, zoneId));
+    }
+
+    private MuhurtaResult computeMuhurta(LocalDate date, double latitude, double longitude, ZoneId zoneId) {
         MuhurtaResult result = new MuhurtaResult();
         
         // 1. Calculate Sunrise and Sunset
